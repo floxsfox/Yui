@@ -1,0 +1,32 @@
+name: Build APK Jam Kiamat
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build
+        run: |
+          unzip -q JamKiamat.zip
+          URL=https://github.com/godotengine/godot/releases/download/4.8-stable
+          curl -sSLO $URL/Godot_v4.8-stable_linux.x86_64.zip
+          curl -sSLO $URL/Godot_v4.8-stable_export_templates.tpz
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          T=$HOME/.local/share/godot/export_templates/4.8.stable
+          mkdir -p $T $HOME/.config/godot
+          unzip -q Godot_v4.8-stable_export_templates.tpz && mv templates/* $T/
+          keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 9999 -dname "CN=Debug"
+          for f in editor_settings-4.tres editor_settings-4.8.tres; do
+            printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path="%s"\nexport/android/java_sdk_path="%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > $HOME/.config/godot/$f
+          done
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          G=$PWD/Godot_v4.8-stable_linux.x86_64
+          $G --headless --path game --import
+          $G --headless --path game --export-debug Android $PWD/JamKiamat.apk
+          test -f JamKiamat.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: JamKiamat-APK, path: JamKiamat.apk }
